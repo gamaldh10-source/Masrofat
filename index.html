@@ -57,15 +57,17 @@ label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
 .chip{border:1px solid var(--line);border-radius:20px;padding:4px 6px 4px 12px;font-size:14px;display:flex;gap:6px;align-items:center}
 .chip button{border:0;background:transparent;color:var(--mut);font-size:16px}
 #toast{position:fixed;inset-inline:0;bottom:calc(env(safe-area-inset-bottom,0px) + 84px);margin:auto;width:max-content;max-width:90%;background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:20px;z-index:30;display:none;font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}.card>div{font-size:15px}.x{border:0;background:transparent;color:var(--mut);font-size:16px}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 </style>
 </head>
 <body>
-<div id="top"><input id="q" type="search" placeholder="ابحث في المشتريات أو التصنيفات" oninput="Q=this.value;render()"></div>
+<div id="top"><input id="q" type="search" placeholder="ابحث في المشتريات أو التصنيفات" oninput="V='home';Q=this.value;render()"></div>
 <main id="m"></main>
 <div id="bar">
-  <button onclick="closeS();off=0;Q='';document.getElementById('q').value='';render();scrollTo(0,0)">الرئيسية</button>
+  <button onclick="closeS();V='home';off=0;Q='';document.getElementById('q').value='';render();scrollTo(0,0)">الرئيسية</button>
   <button class="add" onclick="openForm()">+ مشترى</button>
+  <button onclick="openBulk()">جملة</button>
   <button onclick="openTools()">أدوات</button>
 </div>
 <div id="ov" onclick="closeS()"></div>
@@ -82,25 +84,26 @@ const n=x=>(Math.round(x*100)/100).toLocaleString('en',{maximumFractionDigits:2}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const norm=s=>s.trim().replace(/\s+/g,' ');
 const fd=s=>{const d=parse(s);return d.getDate()+'/'+(d.getMonth()+1)};
-let S=load(),off=0,Q='';
+let S=load(),off=0,Q='',V='home';
 function load(){let s=null;try{s=JSON.parse(localStorage.getItem(K))}catch(e){}
-  return Object.assign({base:2500,cur:'ج.م',weeks:{},cats:DC.slice(),items:[],bk:0,me:'',admin:false,baseU:0,wsU:{},dels:{},catDel:{}},s||{})}
+  return Object.assign({base:2500,cur:'ج.م',weeks:{},cats:DC.slice(),items:[],bk:0,me:'',admin:false,baseU:0,wsU:{},dels:{},catDel:{},extras:[]},s||{})}
 function save(){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){toast('تعذّر الحفظ في هذا المتصفح، احفظ نسخة احتياطية')}}
 function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2600)}
 
 function ctx(i){
   if(!(i.qty>0))return null;
-  const same=S.items.filter(x=>x.id!==i.id&&norm(x.text)==norm(i.text)&&x.unit==i.unit&&x.qty>0);
+  const same=S.items.filter(x=>x.id!==i.id&&!!x.bulk==!!i.bulk&&norm(x.text)==norm(i.text)&&x.unit==i.unit&&x.qty>0);
   const prev=same.filter(x=>x.date<i.date||(x.date==i.date&&x.u<i.u)).sort((a,b)=>b.date.localeCompare(a.date)||b.u-a.u)[0];
   return{u:i.price/i.qty,prev:prev?prev.price/prev.qty:null,avg:same.length?same.reduce((a,x)=>a+x.price/x.qty,0)/same.length:null};
 }
 
 function render(){
+  if(V==='bulk')return renderBulk();
   const ws0=iso(wStart(new Date()));
   if(S.weeks[ws0]==null){S.weeks[ws0]=S.base;save()}
   const ws=iso(addD(parse(ws0),off*7)),we=iso(addD(parse(ws),6));
-  const B=S.weeks[ws]??S.base,c=S.cur;
-  const wk=S.items.filter(i=>i.date>=ws&&i.date<=we);
+  const B0=S.weeks[ws]??S.base,c=S.cur,ex=(S.extras||[]).filter(e=>e.ws==ws&&!e.rm),B=B0+ex.reduce((a,e)=>a+e.a,0);
+  const wk=S.items.filter(i=>!i.bulk&&i.date>=ws&&i.date<=we);
   const sp=wk.reduce((a,i)=>a+i.price,0),left=B-sp;
   const pct=B>0?sp/B*100:0;
   const day=off===0?Math.min(7,Math.floor((new Date(iso(new Date())+'T00:00')-parse(ws0))/864e5)+1):7;
@@ -114,6 +117,7 @@ function render(){
   const by={};wk.forEach(i=>{const k=i.by||'بدون اسم';by[k]=(by[k]||0)+i.price});
   const ks=Object.keys(by).sort((a,b)=>by[b]-by[a]);
   const who=ks.length>1?`<div class="lab" style="margin-top:8px">${ks.map(k=>esc(k)+' '+n(by[k])).join('، ')}</div>`:'';
+  const exH=(ex.length?`<div class="lab" style="margin-top:8px">${n(B0)} + ${ex.map(e=>n(e.a)+(e.why?' ('+esc(e.why)+')':'')+(S.admin?`<button class="x" onclick="cancelEx('${e.id}')" aria-label="إلغاء">×</button>`:'')).join(' + ')}</div>`:'')+(S.admin?`<button class="btn sec" style="margin-top:10px" onclick="openExtra('${ws}')">+ مبلغ إضافي</button>`:'');
   L.sort((a,b)=>a.l-b.l);
   const cls=pct>100?'var(--bad)':pct>=50?'var(--warn)':'var(--ok)';
   const ref=S.bk||(S.items.length?Math.min(...S.items.map(i=>i.u)):0);
@@ -122,11 +126,11 @@ function render(){
   let h=`<div class="week"><button onclick="off--;render()" aria-label="الأسبوع السابق">›</button><b>${off===0?'هذا الأسبوع':off===-1?'الأسبوع الماضي':'أسبوع'} · ${fd(ws)} إلى ${fd(we)}</b><button onclick="off=Math.min(0,off+1);render()" aria-label="الأسبوع التالي">‹</button></div>`;
   h+=`<div class="hero"><div class="lab">${left>=0?'المتبقي':'زيادة عن المبلغ'}</div><div class="big ${left<0?'up':''}">${n(Math.abs(left))}<small>${esc(c)}</small></div>
   <div class="meter"><i style="width:${Math.min(100,pct)}%;background:${cls}"></i><u></u></div>
-  <div class="ticks"><span>صرفت ${n(sp)}</span><span>50%</span><span>من ${n(B)}</span></div>${who}
+  <div class="ticks"><span>صرفت ${n(sp)}</span><span>50%</span><span>من ${n(B)}</span></div>${who}${exH}
   <div class="msgs">${L.length?L.map(m=>`<div class="msg ${['bad','warn','warn'][m.l]}">${m.t}</div>`).join(''):`<div class="msg ok">${sp?'لا تنبيهات. أنت ضمن الحدّ.':'لم تسجّل مشتريات هذا الأسبوع بعد.'}</div>`}</div></div>${bkNote}`;
   const qq=Q.trim();
   let list;
-  if(qq)list=S.items.filter(i=>(i.text+' '+i.tag).includes(qq));else list=wk;
+  if(qq)list=S.items.filter(i=>!i.bulk&&(i.text+' '+i.tag).includes(qq));else list=wk;
   list=list.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.u-a.u);
   h+=`<h2>${qq?'نتائج البحث ('+list.length+')':'مشتريات الأسبوع ('+list.length+')'}</h2>`;
   h+=list.length?list.map(i=>{const x=ctx(i);let ul='';
@@ -142,7 +146,7 @@ function closeS(){if(!S.me)return;$('#sh').classList.remove('on');$('#ov').class
 
 function openForm(id){
   const it=id?S.items.find(x=>x.id==id):null;
-  const names=[...new Set(S.items.map(i=>norm(i.text)))];
+  const names=[...new Set(S.items.filter(i=>!i.bulk).map(i=>norm(i.text)))];
   const cats=S.cats.slice();if(it&&it.tag&&!cats.includes(it.tag))cats.push(it.tag);
   const v=it||{text:'',price:'',qty:'',unit:'كجم',tag:cats[0],date:iso(new Date())};
   openS(`<h2 style="margin-top:0">${it?'تعديل مشترى':'مشترى جديد'}</h2>
@@ -159,7 +163,7 @@ function saveItem(id){
   if(!text)return toast('اكتب اسم المشترى');
   if(!(price>0))return toast('اكتب المبلغ المدفوع');
   if(!date)return toast('اختر التاريخ');
-  const e={text,price,qty:qty>0?qty:0,unit:qty>0?$('#fu').value:'',tag:$('#fc').value,date,u:Date.now()};
+  const e={text,price,qty:qty>0?qty:0,unit:qty>0?$('#fu').value:'',tag:$('#fc')?$('#fc').value:'جملة',date,u:Date.now()};if($('#fk')){e.bulk=true;e.cd=(parseFloat($('#fk').value)||0)*({'أسبوع':7,'شهر':30,'سنة':365}[$('#fkm').value]);}
   if(id){const o=S.items.find(x=>x.id==id);
     if(o.price!=e.price||o.qty!=e.qty||o.date!=e.date)(o.hist=o.hist||[]).push({d:o.date,p:o.price,q:o.qty,un:o.unit});
     Object.assign(o,e)}
@@ -194,6 +198,49 @@ function openTools(){
   ${A?adm:`<div class="lab">المبلغ الأسبوعي الحالي ${n(S.weeks[ws0]??S.base)} ${esc(S.cur)}، ويغيّره المسؤول فقط.</div>`}
   <div class="acts"><button class="btn sec" onclick="closeS()">إغلاق</button></div>`);
 }
+function openBulk(){closeS();V='bulk';render();scrollTo(0,0)}
+function renderBulk(){
+  const bi=S.items.filter(i=>i.bulk),g={},td=new Date(iso(new Date())+'T00:00'),c=esc(S.cur);
+  bi.forEach(i=>{const k=norm(i.text)+'|'+i.unit;(g[k]=g[k]||[]).push(i)});
+  let mo=0;const al=[];
+  const cards=Object.values(g).map(a=>{
+    a.sort((x,y)=>x.date.localeCompare(y.date)||x.u-y.u);
+    const l=a[a.length-1],p=a[a.length-2];
+    const ul=l.qty>0?l.price/l.qty:null,up=p&&p.qty>0?p.price/p.qty:null;
+    const dur=p?Math.round((parse(l.date)-parse(p.date))/864e5):0,span=dur>0?dur:(l.cd||0);
+    let nx='';
+    if(span>0){const nd=addD(parse(l.date),span),dl=Math.round((nd-td)/864e5);
+      nx=`<div>الشراء الجاي المتوقع: ${fd(iso(nd))} (${dl>=0?'بعد '+dl+' يومًا':'تأخر '+(-dl)+' يومًا'})</div><div>التكلفة موزّعة: ≈ ${n(l.price/span*7)} ${c} للأسبوع، و≈ ${n(l.price/span*30)} للشهر</div>`;
+      if(dl<=14)al.push(`${esc(l.text)}: ${dl>=0?'الشراء الجاي بعد '+dl+' يومًا':'تأخر شراؤه '+(-dl)+' يومًا'}`);
+      mo+=l.price/span*30}
+    let pc='';if(ul&&up){const d=(ul-up)/up*100;pc=` · قبلها ${n(up)} <span class="${d>0?'up':'dn'}">${d>0?'↑':'↓'}${Math.abs(Math.round(d))}%</span>`}
+    return `<div class="card"><b>${esc(l.text)}</b><div class="lab">آخر شراء ${fd(l.date)}: ${n(l.price)} ${c}${l.qty>0?' · '+n(l.qty)+' '+esc(l.unit):''}</div>${ul?`<div>${n(ul)} لكل ${esc(l.unit)}${pc}</div>`:''}${dur>0?`<div>دامت المرة السابقة ${dur} يومًا</div>`:''}${nx}</div>`}).join('');
+  const rows=bi.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.u-a.u).map(i=>`<div class="row" onclick="openBulkForm('${i.id}')"><div><b>${esc(i.text)}</b><small>${fd(i.date)}${i.by?' · '+esc(i.by):''}${i.qty>0?' · '+n(i.qty)+' '+esc(i.unit):''}</small></div><div class="pr">${n(i.price)}</div></div>`).join('');
+  $('#m').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0 4px"><b>مشتريات الجملة</b><button class="btn" onclick="openBulkForm()">+ جملة</button></div>
+  <div class="lab">خارج مبلغ الأسبوع، ولا تدخل في تقريره.</div>
+  ${al.length?`<div class="msgs" style="margin:10px 0">${al.map(t=>`<div class="msg warn">${t}</div>`).join('')}</div>`:''}
+  ${mo?`<div class="note">تكلفة الجملة موزّعة ≈ ${n(mo)} ${c} شهريًا (للمعلومة فقط)</div>`:''}
+  <h2>الأصناف</h2>${cards||'<div class="empty">لا توجد مشتريات جملة بعد. اضغط «+ جملة».</div>'}
+  ${bi.length?`<h2>السجل (${bi.length})</h2>`+rows:''}`;
+}
+function openBulkForm(id){
+  const it=id?S.items.find(x=>x.id==id):null;
+  const names=[...new Set(S.items.filter(i=>i.bulk).map(i=>norm(i.text)))];
+  const v=it||{text:'',price:'',qty:'',unit:'كجم',date:iso(new Date())};
+  const cd=(it&&it.cd)||0,cu=cd&&cd%365==0?'سنة':cd&&cd%30==0?'شهر':'أسبوع',ck=cd?cd/({'سنة':365,'شهر':30,'أسبوع':7}[cu]):'';
+  openS(`<h2 style="margin-top:0">${it?'تعديل مشترى جملة':'مشترى جملة جديد'}</h2>
+  <label>الاسم</label><input class="f" id="ft" list="nl" value="${esc(v.text)}" autocomplete="off"><datalist id="nl">${names.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+  <div class="two"><div><label>المبلغ المدفوع (${esc(S.cur)})</label><input class="f" id="fp" type="number" inputmode="decimal" value="${v.price}"></div>
+  <div><label>التاريخ</label><input class="f" id="fd" type="date" value="${v.date}"></div></div>
+  <div class="two"><div><label>الكمية</label><input class="f" id="fq" type="number" inputmode="decimal" value="${v.qty>0?v.qty:''}"></div>
+  <div><label>الوحدة</label><select class="f" id="fu">${UN.map(u=>`<option ${u==v.unit?'selected':''}>${u}</option>`).join('')}</select></div></div>
+  <label>تكفي كم؟ (اختياري)</label>
+  <div class="two"><input class="f" id="fk" type="number" inputmode="decimal" value="${ck}"><select class="f" id="fkm">${['أسبوع','شهر','سنة'].map(u=>`<option ${u==cu?'selected':''}>${u}</option>`).join('')}</select></div>
+  <div class="acts"><button class="btn" onclick="saveItem('${id||''}')">حفظ</button><button class="btn sec" onclick="closeS()">إلغاء</button>${it&&S.admin?`<button class="btn del" onclick="delItem('${id}')">حذف</button>`:''}</div>`);
+}
+function openExtra(ws){if(!S.admin)return;openS(`<h2 style="margin-top:0">مبلغ إضافي لهذا الأسبوع</h2><label>المبلغ (${esc(S.cur)})</label><input class="f" id="ea" type="number" inputmode="decimal"><label>السبب (اختياري)</label><input class="f" id="ew" placeholder="مثل: ضيوف"><div class="acts"><button class="btn" onclick="saveExtra('${ws}')">إضافة</button><button class="btn sec" onclick="closeS()">إلغاء</button></div>`)}
+function saveExtra(ws){const a=parseFloat($('#ea').value);if(!(a>0))return toast('اكتب مبلغًا صحيحًا');S.extras.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),ws,a,why:norm($('#ew').value),by:S.me,u:Date.now()});save();closeS();render();toast('أُضيف المبلغ')}
+function cancelEx(id){if(!S.admin||!confirm('إلغاء هذا المبلغ الإضافي؟'))return;const e=S.extras.find(x=>x.id==id);if(e){e.rm=true;e.u=Date.now();save();render()}}
 function askName(){openS(`<h2 style="margin-top:0">ما اسمك؟</h2><div class="lab">يُكتب هذا الاسم مع كل مشترى تسجّله من هذا الهاتف.</div><input class="f" id="tn" placeholder="مثل: أحمد" style="margin-top:10px"><div class="acts"><button class="btn" onclick="setMe($('#tn').value)">متابعة</button></div>`)}
 function setMe(v){v=norm(v||'');if(!v)return toast('اكتب الاسم');S.me=v;save();closeS();render();toast('تم حفظ الاسم')}
 function setBase(){const v=parseFloat($('#tb').value);if(!(v>0))return toast('اكتب مبلغًا صحيحًا');S.base=v;S.baseU=Date.now();save();render();toast('سيسري المبلغ الجديد من الأسبوع القادم')}
@@ -202,7 +249,7 @@ function addCat(){const v=norm($('#nc').value);if(!v)return;delete S.catDel[v];i
 function delCat(i){if(!S.admin||!confirm('حذف التصنيف «'+S.cats[i]+'»؟ المشتريات السابقة تحتفظ باسمه.'))return;S.catDel[S.cats[i]]=Date.now();S.cats.splice(i,1);save();openTools()}
 function restore(id){const d=S.dels[id];if(!S.admin||!d)return;d.item.u=Date.now();S.items.push(d.item);delete S.dels[id];save();render();openTools();toast('تم الاسترجاع')}
 
-function payload(){return JSON.stringify({app:K,exported:Date.now(),base:S.base,baseU:S.baseU,cur:S.cur,cats:S.cats,catDel:S.catDel,weeks:S.weeks,wsU:S.wsU,dels:S.dels,items:S.items})}
+function payload(){return JSON.stringify({app:K,extras:S.extras,exported:Date.now(),base:S.base,baseU:S.baseU,cur:S.cur,cats:S.cats,catDel:S.catDel,weeks:S.weeks,wsU:S.wsU,dels:S.dels,items:S.items})}
 function stamp(){S.bk=Date.now();save();render()}
 function bkCopy(){const t=payload();
   const done=()=>{stamp();openTools();toast('تم النسخ')};
@@ -226,6 +273,7 @@ function mergeTxt(t){
   Object.keys(o.catDel||{}).forEach(c=>{if(!S.catDel[c]||S.catDel[c]<o.catDel[c])S.catDel[c]=o.catDel[c]});
   S.cats=S.cats.filter(c=>!S.catDel[c]);
   (o.cats||[]).forEach(c=>{if(!S.cats.includes(c)&&!S.catDel[c])S.cats.push(c)});
+  (o.extras||[]).forEach(x=>{if(!x||!x.id)return;const m=S.extras.find(e=>e.id==x.id);if(!m)S.extras.push(x);else if((x.u||0)>(m.u||0))Object.assign(m,x)});
   if((o.baseU||0)>S.baseU){S.base=o.base;S.baseU=o.baseU}
   Object.keys(o.weeks||{}).forEach(k=>{const ou=(o.wsU||{})[k]||0;if(S.weeks[k]==null||ou>(S.wsU[k]||0)){S.weeks[k]=o.weeks[k];S.wsU[k]=ou}});
   save();closeS();render();toast(`أُضيف ${a}، حُدّث ${up}، حُذف ${rm}`);
