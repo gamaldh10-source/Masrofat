@@ -66,8 +66,8 @@ label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
 <main id="m"></main>
 <div id="bar">
   <button onclick="closeS();V='home';off=0;Q='';document.getElementById('q').value='';render();scrollTo(0,0)">الرئيسية</button>
-  <button class="add" onclick="openForm()">+ مشترى</button>
-  <button onclick="openForm('',1)" style="font-weight:700;color:var(--acc)">+ توصيل</button>
+  <button class="add" id="badd" onclick="addHere()">+ مشترى</button>
+  <button id="bdv" onclick="openForm('',1)" style="font-weight:700;color:var(--acc)">+ توصيل</button>
   <button onclick="openBulk()">جملة</button>
   <button onclick="openTools()">أدوات</button>
 </div>
@@ -94,6 +94,10 @@ function load(){let s=null;try{s=JSON.parse(localStorage.getItem(K))}catch(e){}
 function save(){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){toast('تعذّر الحفظ في هذا المتصفح، احفظ نسخة احتياطية')}}
 function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2600)}
 
+let CF=null,CFD=0;
+function ask(msg,label,fn){CF=fn;openS(`<h2 style="margin-top:0">${esc(msg)}</h2><div class="acts"><button class="btn del" onclick="doCF()">${esc(label)}</button><button class="btn sec" onclick="closeS()">إلغاء</button></div>`)}
+function doCF(){const f=CF;CF=null;if(f)f()}
+function ok(msg,label,fn){if(CFD)return true;ask(msg,label,()=>{CFD=1;try{fn()}finally{CFD=0}});return false}
 function ctx(i,L=S.items){
   if(!(i.qty>0)||i.price<=0)return null;
   const same=L.filter(x=>x.id!==i.id&&!!x.bulk==!!i.bulk&&norm(x.text)==norm(i.text)&&x.unit==i.unit&&x.qty>0&&x.price>0);
@@ -103,6 +107,8 @@ function ctx(i,L=S.items){
 
 function render(){
   if(V==='mine'&&!S.admin)V='home';
+  const ba=$('#badd');if(ba)ba.textContent=V==='mine'?'+ خاص':V==='bulk'?'+ جملة':'+ مشترى';
+  const dvb=$('#bdv');if(dvb)dvb.style.display=(V==='mine'||V==='bulk')?'none':'';
   if(V==='mine')return renderMine();
   if(V==='bulk')return renderBulk();
   const ws0=iso(wStart(new Date()));
@@ -162,7 +168,7 @@ function openForm(id,dv){
   <div class="two"><div><label>الكمية</label><input class="f" id="fq" type="number" inputmode="decimal" value="${v.qty>0?v.qty:''}"></div>
   <div><label>الوحدة</label><select class="f" id="fu">${UN.map(u=>`<option ${u==v.unit?'selected':''}>${u}</option>`).join('')}</select></div></div>
   <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="fr" ${v.price<0?'checked':''}> مرتجع (يُنقص من الصرف)</label><label>التصنيف</label><select class="f" id="fc">${cats.map(c=>`<option ${c==v.tag?'selected':''}>${esc(c)}</option>`).join('')}</select>
-  <div class="acts"><button class="btn" onclick="saveItem('${id||''}')">حفظ</button><button class="btn sec" onclick="closeS()">إلغاء</button>${it&&S.admin?`<button class="btn del" onclick="delItem('${id}')">حذف</button>`:''}</div>`);
+  <div class="acts"><button class="btn" onclick="saveItem('${id||''}')">حفظ</button><button class="btn sec" onclick="closeS()">إلغاء</button>${it&&S.admin?`<button class="btn sec" onclick="moveMine('${id}')">نقل إلى مشترياتي</button><button class="btn del" onclick="delItem('${id}')">حذف</button>`:''}</div>`);
 }
 function saveItem(id){
   const text=norm($('#ft').value),price=(()=>{const v=parseFloat($('#fp').value)||0;return $('#fr')&&$('#fr').checked?-Math.abs(v):v})(),qty=parseFloat($('#fq').value),date=$('#fd').value;
@@ -176,10 +182,10 @@ function saveItem(id){
   else S.items.push(Object.assign({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),hist:[],by:($('#fdv')&&$('#fdv').value=='1')?'توصيل':S.me},e));
   save();closeS();render();toast('تم الحفظ');
 }
-function delItem(id){if(!S.admin||!confirm('حذف هذا المشترى؟'))return;const it=S.items.find(x=>x.id==id);S.dels[id]={t:Date.now(),item:it};S.items=S.items.filter(x=>x.id!=id);save();closeS();render();toast('تم الحذف')}
+function delItem(id){if(!S.admin||!ok('حذف هذا المشترى؟','نعم، احذف',()=>delItem(id)))return;const it=S.items.find(x=>x.id==id);S.dels[id]={t:Date.now(),item:it};S.items=S.items.filter(x=>x.id!=id);save();closeS();render();toast('تم الحذف')}
 
 function openTools(){
-  const ws0=iso(wStart(new Date())),A=S.admin,dl=Object.keys(S.dels);
+  const ws0=iso(wStart(new Date())),A=S.admin,dl=Object.keys(S.dels).filter(id=>!S.dels[id].item.moved);
   const adm=`<div class="acts"><button class="btn" onclick="openMine()">مشترياتي (خاصة بك)</button></div><label>المبلغ الأسبوعي (يسري من الأسبوع القادم)</label>
   <div class="acts" style="margin-top:0"><input class="f" id="tb" type="number" inputmode="decimal" value="${S.base}" style="flex:1"><button class="btn" onclick="setBase()">حفظ</button></div>
   <label>مبلغ هذا الأسبوع فقط</label>
@@ -222,7 +228,7 @@ function renderBulk(){
     let pc='';if(ul&&up){const d=(ul-up)/up*100;pc=` · قبلها ${n(up)} <span class="${d>0?'up':'dn'}">${d>0?'↑':'↓'}${Math.abs(Math.round(d))}%</span>`}
     return `<div class="card"><b>${esc(l.text)}</b><div class="lab">آخر شراء ${fd(l.date)}: ${n(l.price)} ${c}${l.qty>0?' · '+n(l.qty)+' '+esc(l.unit):''}</div>${ul?`<div>${n(ul)} لكل ${esc(l.unit)}${pc}</div>`:''}${dur>0?`<div>دامت المرة السابقة ${dur} يومًا</div>`:''}${nx}</div>`}).join('');
   const rows=bi.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.u-a.u).map(i=>`<div class="row" onclick="openBulkForm('${i.id}')"><div><b>${esc(i.text)}</b><small>${fd(i.date)}${i.by?' · '+esc(i.by):''}${i.qty>0?' · '+n(i.qty)+' '+esc(i.unit):''}</small></div><div class="pr" dir="ltr">${n(i.price)}</div></div>`).join('');
-  $('#m').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0 4px"><b>مشتريات الجملة</b><button class="btn" onclick="openBulkForm()">+ جملة</button></div>
+  $('#m').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0 4px"><b>مشتريات الجملة</b></div>
   <div class="lab">خارج مبلغ الأسبوع، ولا تدخل في تقريره.</div>
   ${al.length?`<div class="msgs" style="margin:10px 0">${al.map(t=>`<div class="msg warn">${t}</div>`).join('')}</div>`:''}
   ${mo?`<div class="note">تكلفة الجملة موزّعة ≈ ${n(mo)} ${c} شهريًا (للمعلومة فقط)</div>`:''}
@@ -246,7 +252,16 @@ function openBulkForm(id){
 }
 function openExtra(ws){if(!S.admin)return;openS(`<h2 style="margin-top:0">مبلغ إضافي لهذا الأسبوع</h2><label>المبلغ (${esc(S.cur)})</label><input class="f" id="ea" type="number" inputmode="decimal"><label>السبب (اختياري)</label><input class="f" id="ew" placeholder="مثل: ضيوف"><div class="acts"><button class="btn" onclick="saveExtra('${ws}')">إضافة</button><button class="btn sec" onclick="closeS()">إلغاء</button></div>`)}
 function saveExtra(ws){const a=parseFloat($('#ea').value);if(!(a>0))return toast('اكتب مبلغًا صحيحًا');S.extras.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),ws,a,why:norm($('#ew').value),by:S.me,u:Date.now()});save();closeS();render();toast('أُضيف المبلغ')}
-function cancelEx(id){if(!S.admin||!confirm('إلغاء هذا المبلغ الإضافي؟'))return;const e=S.extras.find(x=>x.id==id);if(e){e.rm=true;e.u=Date.now();save();render()}}
+function cancelEx(id){if(!S.admin||!ok('إلغاء هذا المبلغ الإضافي؟','نعم، ألغِ',()=>cancelEx(id)))return;const e=S.extras.find(x=>x.id==id);if(e){e.rm=true;e.u=Date.now();save();render()}}
+function addHere(){if(V==='mine'&&S.admin)openMineForm();else if(V==='bulk')openBulkForm();else openForm()}
+function moveMine(id){
+  if(!S.admin)return;const it=S.items.find(x=>x.id==id);if(!it||it.bulk)return;
+  if(!ok('نقل هذا المشترى إلى مشترياتي الخاصة؟ سيُحذف من القائمة العامة.','نعم، انقل',()=>moveMine(id)))return;
+  const c=Object.assign({},it);delete c.by;c.id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);c.u=Date.now();c.hist=c.hist||[];
+  M.items.push(c);
+  S.dels[id]={t:Date.now(),item:{id,text:'',price:0,date:it.date,moved:1}};
+  S.items=S.items.filter(x=>x.id!=id);save();msave();closeS();render();toast('نُقل إلى مشترياتي');
+}
 function openMine(){if(!S.admin)return;closeS();V='mine';render();scrollTo(0,0)}
 function renderMine(){
   const ws0=iso(wStart(new Date())),ws=iso(addD(parse(ws0),moff*7)),we=iso(addD(parse(ws),6)),c=esc(S.cur);
@@ -262,7 +277,8 @@ function renderMine(){
   const rows=wk.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.u-a.u).map(i=>`<div class="row" onclick="openMineForm('${i.id}')"><div><b>${esc(i.text)}</b><small>${esc(i.tag||'')} · ${fd(i.date)}${i.qty>0?' · '+n(i.qty)+' '+esc(i.unit||''):''}</small></div><div class="pr" dir="ltr">${n(i.price)}</div></div>`).join('');
   const ref=M.bk||(M.items.length?Math.min(...M.items.map(i=>i.u)):0),days=ref?Math.floor((Date.now()-ref)/864e5):0;
   const note=M.items.length&&days>=7?`<div class="note">${M.bk?`آخر نسخة خاصة قبل ${days} يومًا.`:'لم تحفظ نسخة خاصة بعد.'}<button class="btn sec" onclick="openMineBk()">احفظ نسخة</button></div>`:'';
-  $('#m').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0 4px"><b>مشترياتي (لا يراها غيرك)</b><button class="btn" onclick="openMineForm()">+ مشترى</button></div>
+  $('#m').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0 4px"><b>مشترياتي (لا يراها غيرك)</b></div>
+  <div class="note" style="margin:0 0 8px">أنت الآن في القسم الخاص: لا يُحسب من مبلغ الأسبوع ولا يراه غيرك.</div>
   <div class="week"><button onclick="moff--;render()" aria-label="الأسبوع السابق">›</button><b>${moff===0?'هذا الأسبوع':moff===-1?'الأسبوع الماضي':'أسبوع'} · ${fd(ws)} إلى ${fd(we)}</b><button onclick="moff=Math.min(0,moff+1);render()" aria-label="الأسبوع التالي">‹</button></div>
   <div class="hero"><div class="lab">مشترياتي في هذا الأسبوع</div><div class="big ${mine<0?'up':''}">${n(mine)}<small>${c}</small></div>
   <div class="lab" style="margin-top:8px">مصروفات الأسبوع ${n(main)} + مشترياتي ${n(mine)} = ${n(main+mine)}</div></div>${note}
@@ -299,7 +315,7 @@ function saveMine(id){
   else M.items.push(Object.assign({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),hist:[]},e));
   msave();closeS();render();toast('تم الحفظ');
 }
-function delMine(id){if(!confirm('حذف هذا المشترى؟'))return;M.items=M.items.filter(x=>x.id!=id);msave();closeS();render();toast('تم الحذف')}
+function delMine(id){if(!ok('حذف هذا المشترى؟','نعم، احذف',()=>delMine(id)))return;M.items=M.items.filter(x=>x.id!=id);msave();closeS();render();toast('تم الحذف')}
 function openMineBk(){
   if(!S.admin)return;
   openS(`<h2 style="margin-top:0">نسخة «مشترياتي» الخاصة</h2>
@@ -329,7 +345,7 @@ function setMe(v){v=norm(v||'');if(!v)return toast('اكتب الاسم');S.me=v
 function setBase(){const v=parseFloat($('#tb').value);if(!(v>=0))return toast('اكتب مبلغًا صحيحًا');S.base=v;S.baseU=Date.now();save();render();toast('سيسري المبلغ الجديد من الأسبوع القادم')}
 function setWeek(){const v=parseFloat($('#tw').value);if(!(v>=0))return toast('اكتب مبلغًا صحيحًا');const k=iso(wStart(new Date()));S.weeks[k]=v;S.wsU[k]=Date.now();save();render();toast('تم تعديل مبلغ هذا الأسبوع')}
 function addCat(){const v=norm($('#nc').value);if(!v)return;delete S.catDel[v];if(!S.cats.includes(v))S.cats.push(v);save();openTools()}
-function delCat(i){if(!S.admin||!confirm('حذف التصنيف «'+S.cats[i]+'»؟ المشتريات السابقة تحتفظ باسمه.'))return;S.catDel[S.cats[i]]=Date.now();S.cats.splice(i,1);save();openTools()}
+function delCat(i){if(!S.admin||!ok('حذف التصنيف «'+S.cats[i]+'»؟ المشتريات السابقة تحتفظ باسمه.','نعم، احذف',()=>delCat(i)))return;S.catDel[S.cats[i]]=Date.now();S.cats.splice(i,1);save();openTools()}
 function restore(id){const d=S.dels[id];if(!S.admin||!d)return;d.item.u=Date.now();S.items.push(d.item);delete S.dels[id];save();render();openTools();toast('تم الاسترجاع')}
 
 function payload(){return JSON.stringify({app:K,extras:S.extras,exported:Date.now(),base:S.base,baseU:S.baseU,cur:S.cur,cats:S.cats,catDel:S.catDel,weeks:S.weeks,wsU:S.wsU,dels:S.dels,items:S.items})}
