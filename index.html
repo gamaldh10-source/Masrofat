@@ -346,13 +346,13 @@ function mergeTxt(t){
   let o;try{o=JSON.parse(t)}catch(e){return toast('النص غير صالح')}
   if(o&&o.app===MK)return toast('هذه نسخة «مشترياتي» الخاصة، لا تُدمج هنا');
   if(!o||!Array.isArray(o.items))return toast('لا توجد مشتريات في هذه النسخة');
-  let a=0,up=0,rm=0;
+  let a=0,up=0,rm=0,nd='';
   Object.keys(o.dels||{}).forEach(id=>{const d=o.dels[id];if(d&&d.t&&(!S.dels[id]||S.dels[id].t<d.t))S.dels[id]=d});
   o.items.forEach(x=>{if(!x||!x.id||!x.text||!x.date)return;const d=S.dels[x.id];
     if(d&&(x.u||0)<=d.t)return;
     if(d)delete S.dels[x.id];
     const m=S.items.find(i=>i.id==x.id);
-    if(!m){S.items.push(x);a++}else if((x.u||0)>(m.u||0)){Object.assign(m,x);up++}});
+    if(!m){S.items.push(x);a++;if(!x.bulk&&x.date>nd)nd=x.date}else if((x.u||0)>(m.u||0)){Object.assign(m,x);up++}});
   S.items=S.items.filter(i=>{const d=S.dels[i.id];if(d&&(i.u||0)<=d.t){rm++;return false}return true});
   Object.keys(o.catDel||{}).forEach(c=>{if(!S.catDel[c]||S.catDel[c]<o.catDel[c])S.catDel[c]=o.catDel[c]});
   S.cats=S.cats.filter(c=>!S.catDel[c]);
@@ -360,7 +360,9 @@ function mergeTxt(t){
   (o.extras||[]).forEach(x=>{if(!x||!x.id)return;const m=S.extras.find(e=>e.id==x.id);if(!m)S.extras.push(x);else if((x.u||0)>(m.u||0))Object.assign(m,x)});
   if((o.baseU||0)>S.baseU){S.base=o.base;S.baseU=o.baseU}
   Object.keys(o.weeks||{}).forEach(k=>{const ou=(o.wsU||{})[k]||0;if(S.weeks[k]==null||ou>(S.wsU[k]||0)){S.weeks[k]=o.weeks[k];S.wsU[k]=ou}});
-  save();closeS();render();toast(`أُضيف ${a}، حُدّث ${up}، حُذف ${rm}`);
+  let wm='';
+  if(nd){const w1=wStart(parse(nd));off=Math.min(0,Math.round((w1-wStart(new Date()))/(7*864e5)));V='home';Q='';$('#q').value='';wm=`، وأحدثها في أسبوع ${fd(iso(w1))}`}
+  save();closeS();render();toast(`أُضيف ${a}، حُدّث ${up}، حُذف ${rm}${wm}`);
 }
 render();
 if(!S.me)askName();
