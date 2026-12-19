@@ -85,20 +85,25 @@ const n=x=>(Math.round(x*100)/100).toLocaleString('en',{maximumFractionDigits:2}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const norm=s=>s.trim().replace(/\s+/g,' ');
 const fd=s=>{const d=parse(s);return d.getDate()+'/'+(d.getMonth()+1)};
-let S=load(),off=0,Q='',V='home';
+const MK='masrofat-mine-v1';
+let S=load(),off=0,Q='',V='home',moff=0,M=mload();
+function mload(){let m=null;try{m=JSON.parse(localStorage.getItem(MK))}catch(e){}return Object.assign({items:[],bk:0},m||{})}
+function msave(){try{localStorage.setItem(MK,JSON.stringify(M))}catch(e){toast('تعذّر الحفظ في هذا المتصفح، احفظ نسخة خاصة')}}
 function load(){let s=null;try{s=JSON.parse(localStorage.getItem(K))}catch(e){}
   return Object.assign({base:2500,cur:'ج.م',weeks:{},cats:DC.slice(),items:[],bk:0,me:'',admin:false,baseU:0,wsU:{},dels:{},catDel:{},extras:[]},s||{})}
 function save(){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){toast('تعذّر الحفظ في هذا المتصفح، احفظ نسخة احتياطية')}}
 function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2600)}
 
-function ctx(i){
+function ctx(i,L=S.items){
   if(!(i.qty>0)||i.price<=0)return null;
-  const same=S.items.filter(x=>x.id!==i.id&&!!x.bulk==!!i.bulk&&norm(x.text)==norm(i.text)&&x.unit==i.unit&&x.qty>0&&x.price>0);
+  const same=L.filter(x=>x.id!==i.id&&!!x.bulk==!!i.bulk&&norm(x.text)==norm(i.text)&&x.unit==i.unit&&x.qty>0&&x.price>0);
   const prev=same.filter(x=>x.date<i.date||(x.date==i.date&&x.u<i.u)).sort((a,b)=>b.date.localeCompare(a.date)||b.u-a.u)[0];
   return{u:i.price/i.qty,prev:prev?prev.price/prev.qty:null,avg:same.length?same.reduce((a,x)=>a+x.price/x.qty,0)/same.length:null};
 }
 
 function render(){
+  if(V==='mine'&&!S.admin)V='home';
+  if(V==='mine')return renderMine();
   if(V==='bulk')return renderBulk();
   const ws0=iso(wStart(new Date()));
   if(S.weeks[ws0]==null){S.weeks[ws0]=S.base;save()}
@@ -175,7 +180,7 @@ function delItem(id){if(!S.admin||!confirm('حذف هذا المشترى؟'))ret
 
 function openTools(){
   const ws0=iso(wStart(new Date())),A=S.admin,dl=Object.keys(S.dels);
-  const adm=`<label>المبلغ الأسبوعي (يسري من الأسبوع القادم)</label>
+  const adm=`<div class="acts"><button class="btn" onclick="openMine()">مشترياتي (خاصة بك)</button></div><label>المبلغ الأسبوعي (يسري من الأسبوع القادم)</label>
   <div class="acts" style="margin-top:0"><input class="f" id="tb" type="number" inputmode="decimal" value="${S.base}" style="flex:1"><button class="btn" onclick="setBase()">حفظ</button></div>
   <label>مبلغ هذا الأسبوع فقط</label>
   <div class="acts" style="margin-top:0"><input class="f" id="tw" type="number" inputmode="decimal" value="${S.weeks[ws0]??S.base}" style="flex:1"><button class="btn sec" onclick="setWeek()">تعديل</button></div>
@@ -242,6 +247,83 @@ function openBulkForm(id){
 function openExtra(ws){if(!S.admin)return;openS(`<h2 style="margin-top:0">مبلغ إضافي لهذا الأسبوع</h2><label>المبلغ (${esc(S.cur)})</label><input class="f" id="ea" type="number" inputmode="decimal"><label>السبب (اختياري)</label><input class="f" id="ew" placeholder="مثل: ضيوف"><div class="acts"><button class="btn" onclick="saveExtra('${ws}')">إضافة</button><button class="btn sec" onclick="closeS()">إلغاء</button></div>`)}
 function saveExtra(ws){const a=parseFloat($('#ea').value);if(!(a>0))return toast('اكتب مبلغًا صحيحًا');S.extras.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),ws,a,why:norm($('#ew').value),by:S.me,u:Date.now()});save();closeS();render();toast('أُضيف المبلغ')}
 function cancelEx(id){if(!S.admin||!confirm('إلغاء هذا المبلغ الإضافي؟'))return;const e=S.extras.find(x=>x.id==id);if(e){e.rm=true;e.u=Date.now();save();render()}}
+function openMine(){if(!S.admin)return;closeS();V='mine';render();scrollTo(0,0)}
+function renderMine(){
+  const ws0=iso(wStart(new Date())),ws=iso(addD(parse(ws0),moff*7)),we=iso(addD(parse(ws),6)),c=esc(S.cur);
+  const wk=M.items.filter(i=>i.date>=ws&&i.date<=we),mine=wk.reduce((a,i)=>a+i.price,0);
+  const main=S.items.filter(i=>!i.bulk&&i.date>=ws&&i.date<=we).reduce((a,i)=>a+i.price,0);
+  const bt={};wk.forEach(i=>{const k=i.tag||'أخرى';bt[k]=(bt[k]||0)+i.price});
+  const ks=Object.keys(bt).sort((a,b)=>Math.abs(bt[b])-Math.abs(bt[a])),mx=Math.max(1,...ks.map(k=>Math.abs(bt[k])));
+  const g={};M.items.forEach(i=>{if(i.qty>0&&i.price>0){const k=norm(i.text)+'|'+i.unit;(g[k]=g[k]||[]).push(i)}});
+  const tr=Object.values(g).map(a=>{a.sort((x,y)=>x.date.localeCompare(y.date)||x.u-y.u);const l=a[a.length-1],x=ctx(l,M.items);
+    let t=`<div class="card"><b>${esc(l.text)}</b><div>${n(x.u)} لكل ${esc(l.unit)}`;
+    if(x.prev){const d=(x.u-x.prev)/x.prev*100;t+=` · قبلها ${n(x.prev)} <span class="${d>0?'up':'dn'}">${d>0?'↑':'↓'}${Math.abs(Math.round(d))}%</span>`}
+    if(x.avg)t+=` · متوسطك ${n(x.avg)}`;return t+'</div></div>'}).join('');
+  const rows=wk.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.u-a.u).map(i=>`<div class="row" onclick="openMineForm('${i.id}')"><div><b>${esc(i.text)}</b><small>${esc(i.tag||'')} · ${fd(i.date)}${i.qty>0?' · '+n(i.qty)+' '+esc(i.unit||''):''}</small></div><div class="pr" dir="ltr">${n(i.price)}</div></div>`).join('');
+  const ref=M.bk||(M.items.length?Math.min(...M.items.map(i=>i.u)):0),days=ref?Math.floor((Date.now()-ref)/864e5):0;
+  const note=M.items.length&&days>=7?`<div class="note">${M.bk?`آخر نسخة خاصة قبل ${days} يومًا.`:'لم تحفظ نسخة خاصة بعد.'}<button class="btn sec" onclick="openMineBk()">احفظ نسخة</button></div>`:'';
+  $('#m').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0 4px"><b>مشترياتي (لا يراها غيرك)</b><button class="btn" onclick="openMineForm()">+ مشترى</button></div>
+  <div class="week"><button onclick="moff--;render()" aria-label="الأسبوع السابق">›</button><b>${moff===0?'هذا الأسبوع':moff===-1?'الأسبوع الماضي':'أسبوع'} · ${fd(ws)} إلى ${fd(we)}</b><button onclick="moff=Math.min(0,moff+1);render()" aria-label="الأسبوع التالي">‹</button></div>
+  <div class="hero"><div class="lab">مشترياتي في هذا الأسبوع</div><div class="big ${mine<0?'up':''}">${n(mine)}<small>${c}</small></div>
+  <div class="lab" style="margin-top:8px">مصروفات الأسبوع ${n(main)} + مشترياتي ${n(mine)} = ${n(main+mine)}</div></div>${note}
+  <h2>حسب التصنيف</h2>${ks.length?ks.map(k=>`<div style="margin:8px 0"><div style="display:flex;justify-content:space-between"><span>${esc(k)}</span><span dir="ltr">${n(bt[k])}</span></div><div class="meter" style="height:8px;margin:4px 0"><i style="width:${Math.abs(bt[k])/mx*100}%;background:${bt[k]<0?'var(--ok)':'var(--acc)'}"></i></div></div>`).join(''):'<div class="empty">لا مشتريات في هذا الأسبوع.</div>'}
+  <h2>تغيّر سعر الوحدة</h2>${tr||'<div class="empty">تظهر الأسعار حين تسجّل الكمية مع المشترى.</div>'}
+  <h2>مشتريات الأسبوع (${wk.length})</h2>${rows||'<div class="empty">لا شيء بعد.</div>'}
+  <div class="acts"><button class="btn sec" onclick="openMineBk()">نسخة احتياطية خاصة</button></div>`;
+}
+function openMineForm(id){
+  const it=id?M.items.find(x=>x.id==id):null;
+  const names=[...new Set(M.items.map(i=>norm(i.text)))];
+  const cats=S.cats.slice();if(it&&it.tag&&!cats.includes(it.tag))cats.push(it.tag);
+  const v=it||{text:'',price:'',qty:'',unit:'كجم',tag:cats[0],date:iso(new Date())};
+  openS(`<h2 style="margin-top:0">${it?'تعديل مشترى خاص':'مشترى خاص جديد'}</h2>
+  <label>الاسم</label><input class="f" id="ft" list="nl" value="${esc(v.text)}" autocomplete="off"><datalist id="nl">${names.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+  <div class="two"><div><label>المبلغ المدفوع (${esc(S.cur)})</label><input class="f" id="fp" type="number" inputmode="decimal" value="${v.price===''?'':Math.abs(v.price)}"></div>
+  <div><label>التاريخ</label><input class="f" id="fd" type="date" value="${v.date}"></div></div>
+  <div class="two"><div><label>الكمية</label><input class="f" id="fq" type="number" inputmode="decimal" value="${v.qty>0?v.qty:''}"></div>
+  <div><label>الوحدة</label><select class="f" id="fu">${UN.map(u=>`<option ${u==v.unit?'selected':''}>${u}</option>`).join('')}</select></div></div>
+  <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="fr" ${v.price<0?'checked':''}> مرتجع (يُنقص من الصرف)</label>
+  <label>التصنيف</label><select class="f" id="fc">${cats.map(c=>`<option ${c==v.tag?'selected':''}>${esc(c)}</option>`).join('')}</select>
+  <div class="acts"><button class="btn" onclick="saveMine('${id||''}')">حفظ</button><button class="btn sec" onclick="closeS()">إلغاء</button>${it?`<button class="btn del" onclick="delMine('${id}')">حذف</button>`:''}</div>`);
+}
+function saveMine(id){
+  const text=norm($('#ft').value),qty=parseFloat($('#fq').value),date=$('#fd').value;
+  const v=parseFloat($('#fp').value)||0,price=$('#fr').checked?-Math.abs(v):v;
+  if(!text)return toast('اكتب اسم المشترى');
+  if(!price)return toast('اكتب المبلغ المدفوع (لا يكون صفرًا)');
+  if(!date)return toast('اختر التاريخ');
+  const e={text,price,qty:qty>0?qty:0,unit:qty>0?$('#fu').value:'',tag:$('#fc').value,date,u:Date.now()};
+  if(id){const o=M.items.find(x=>x.id==id);
+    if(o.price!=e.price||o.qty!=e.qty||o.date!=e.date)(o.hist=o.hist||[]).push({d:o.date,p:o.price,q:o.qty,un:o.unit});
+    Object.assign(o,e)}
+  else M.items.push(Object.assign({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),hist:[]},e));
+  msave();closeS();render();toast('تم الحفظ');
+}
+function delMine(id){if(!confirm('حذف هذا المشترى؟'))return;M.items=M.items.filter(x=>x.id!=id);msave();closeS();render();toast('تم الحذف')}
+function openMineBk(){
+  if(!S.admin)return;
+  openS(`<h2 style="margin-top:0">نسخة «مشترياتي» الخاصة</h2>
+  <div class="lab">هذه النسخة لك وحدك، ولا تدخل في النسخة العادية. ${M.bk?'آخر نسخة: '+new Date(M.bk).toLocaleDateString('ar-EG'):'لم تحفظ نسخة بعد.'}</div>
+  <div class="acts"><button class="btn sec" onclick="mCopy()">نسخ كنص</button><button class="btn sec" onclick="mFile()">حفظ كملف</button></div>
+  <label>دمج من نص أو ملف (بلا حذف، ويبقى الأحدث)</label>
+  <textarea class="f" id="mt" rows="3" placeholder="الصق النسخة هنا"></textarea>
+  <div class="acts"><button class="btn sec" onclick="mMerge($('#mt').value)">دمج النص</button><label class="btn sec" style="margin:0;color:var(--ink);font-size:16px">دمج من ملف<input type="file" accept=".json,application/json" hidden onchange="mMergeFile(this.files[0])"></label></div>
+  <div class="acts"><button class="btn sec" onclick="closeS()">إغلاق</button></div>`);
+}
+function mPayload(){return JSON.stringify({app:MK,exported:Date.now(),items:M.items})}
+function mStamp(){M.bk=Date.now();msave();render()}
+function mCopy(){const t=mPayload(),done=()=>{mStamp();openMineBk();toast('تم النسخ')};
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(done,()=>fb(t,done));else fb(t,done)}
+function mFile(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([mPayload()],{type:'application/json'}));a.download='masrofat-mine-'+iso(new Date())+'.json';document.body.appendChild(a);a.click();a.remove();mStamp();openMineBk();toast('تم حفظ الملف')}
+function mMergeFile(f){if(!f)return;const r=new FileReader();r.onload=()=>mMerge(r.result);r.readAsText(f)}
+function mMerge(t){
+  let o;try{o=JSON.parse(t)}catch(e){return toast('النص غير صالح')}
+  if(!o||o.app!==MK||!Array.isArray(o.items))return toast('هذه ليست نسخة «مشترياتي»');
+  let a=0,up=0;
+  o.items.forEach(x=>{if(!x||!x.id||!x.text||!x.date)return;const m=M.items.find(i=>i.id==x.id);
+    if(!m){M.items.push(x);a++}else if((x.u||0)>(m.u||0)){Object.assign(m,x);up++}});
+  msave();closeS();render();toast(`أُضيف ${a}، حُدّث ${up}`);
+}
 function askName(){openS(`<h2 style="margin-top:0">ما اسمك؟</h2><div class="lab">يُكتب هذا الاسم مع كل مشترى تسجّله من هذا الهاتف.</div><input class="f" id="tn" placeholder="مثل: أحمد" style="margin-top:10px"><div class="acts"><button class="btn" onclick="setMe($('#tn').value)">متابعة</button></div>`)}
 function setMe(v){v=norm(v||'');if(!v)return toast('اكتب الاسم');S.me=v;save();closeS();render();toast('تم حفظ الاسم')}
 function setBase(){const v=parseFloat($('#tb').value);if(!(v>=0))return toast('اكتب مبلغًا صحيحًا');S.base=v;S.baseU=Date.now();save();render();toast('سيسري المبلغ الجديد من الأسبوع القادم')}
@@ -262,6 +344,7 @@ async function bkShare(){const t=payload(),f=new File([t],'masrofat-'+iso(new Da
 function mergeFile(f){if(!f)return;const r=new FileReader();r.onload=()=>mergeTxt(r.result);r.readAsText(f)}
 function mergeTxt(t){
   let o;try{o=JSON.parse(t)}catch(e){return toast('النص غير صالح')}
+  if(o&&o.app===MK)return toast('هذه نسخة «مشترياتي» الخاصة، لا تُدمج هنا');
   if(!o||!Array.isArray(o.items))return toast('لا توجد مشتريات في هذه النسخة');
   let a=0,up=0,rm=0;
   Object.keys(o.dels||{}).forEach(id=>{const d=o.dels[id];if(d&&d.t&&(!S.dels[id]||S.dels[id].t<d.t))S.dels[id]=d});
