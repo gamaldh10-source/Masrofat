@@ -101,14 +101,6 @@ function bspan(arr,j){
   const p=arr[j],q=arr[j+1],D=(x,y)=>Math.round((parse(y.date)-parse(x.date))/864e5);
   const gq=q?D(p,q):0,gp=j>0?D(arr[j-1],p):0;
   let sp=q?gq:(p.cd>0?p.cd:gp);if(!(sp>0))sp=p.cd||0;return sp}
-function bshares(ws,we){
-  const g={};S.items.forEach(i=>{if(i.bulk&&i.price>0){const k=norm(i.text)+'|'+i.unit;(g[k]=g[k]||[]).push(i)}});
-  let sh=0,lg=0;const a=parse(ws),b=addD(parse(we),1);
-  Object.values(g).forEach(arr=>{arr.sort((x,y)=>x.date.localeCompare(y.date)||x.u-y.u);
-    arr.forEach((p,j)=>{const sp=bspan(arr,j);if(!(sp>0))return;
-      const s0=parse(p.date),e0=addD(s0,sp),ov=Math.max(0,Math.round((Math.min(b,e0)-Math.max(a,s0))/864e5)),v=p.price*ov/sp;
-      if(sp<=90)sh+=v;else lg+=v})});
-  return{sh,lg}}
 let CF=null,CFD=0;
 function ask(msg,label,fn){CF=fn;openS(`<h2 style="margin-top:0">${esc(msg)}</h2><div class="acts"><button class="btn del" onclick="doCF()">${esc(label)}</button><button class="btn sec" onclick="closeS()">إلغاء</button></div>`)}
 function doCF(){const f=CF;CF=null;if(f)f()}
@@ -130,12 +122,12 @@ function render(){
   if(S.weeks[ws0]==null){S.weeks[ws0]=S.base;save()}
   const ws=iso(addD(parse(ws0),off*7)),we=iso(addD(parse(ws),6));
   const B0=S.weeks[ws]??S.base,c=S.cur,ex=(S.extras||[]).filter(e=>e.ws==ws&&!e.rm),B=B0+ex.reduce((a,e)=>a+e.a,0);
-  const wk=S.items.filter(i=>!i.bulk&&i.date>=ws&&i.date<=we);
-  const bs=bshares(ws,we),sp0=wk.reduce((a,i)=>a+i.price,0),sp=sp0+bs.sh,left=B-sp;
+  const wk=S.items.filter(i=>i.date>=ws&&i.date<=we);
+  const sp=wk.reduce((a,i)=>a+i.price,0),left=B-sp;
   const pct=B>0?sp/B*100:(sp>0?101:0);
   const day=off===0?Math.min(7,Math.floor((new Date(iso(new Date())+'T00:00')-parse(ws0))/864e5)+1):7;
   const L=[];
-  if(off===0&&day>=2&&day<7&&sp>0){const p=sp0/day*7+bs.sh;
+  if(off===0&&day>=2&&day<7&&sp>0){const p=sp/day*7;
     if(p>B)L.push({l:0,t:`صرفت ${n(sp)} من ${n(B)} ${day<=3?'والأسبوع لم ينتصف':'ومضى '+day+' أيام من 7'}. بهذا المعدل ستحتاج ${n(p)}`})}
   if(sp>B)L.push({l:0,t:`تجاوزت مبلغ الأسبوع بمقدار ${n(sp-B)} ${c}`});
   wk.slice().sort((a,b)=>b.u-a.u).forEach(i=>{const x=ctx(i);
@@ -145,7 +137,6 @@ function render(){
   const ks=Object.keys(by).sort((a,b)=>by[b]-by[a]);
   const who=ks.length>1?`<div class="lab" style="margin-top:8px">${ks.map(k=>esc(k)+' '+n(by[k])).join('، ')}</div>`:'';
   const exH=(ex.length?`<div class="lab" style="margin-top:8px">${n(B0)} + ${ex.map(e=>n(e.a)+(e.why?' ('+esc(e.why)+')':'')+(S.admin?`<button class="x" onclick="cancelEx('${e.id}')" aria-label="إلغاء">×</button>`:'')).join(' + ')}</div>`:'')+(S.admin?`<button class="btn sec" style="margin-top:10px" onclick="openExtra('${ws}')">+ مبلغ إضافي</button>`:'');
-  const stH=(bs.sh>0?`<div class="lab" style="margin-top:8px">مشتريات ${n(sp0)} + حصة الاستراتيجي القصير ${n(bs.sh)}</div>`:'')+(bs.lg>0?`<div class="lab" style="margin-top:8px">حصة الاستراتيجي الطويل ${n(bs.lg)} (خارج المبلغ) · المجموع الحقيقي ${n(sp+bs.lg)}</div>`:'');
   L.sort((a,b)=>a.l-b.l);
   const cls=pct>100?'var(--bad)':pct>=50?'var(--warn)':'var(--ok)';
   const ref=S.bk||(S.items.length?Math.min(...S.items.map(i=>i.u)):0);
@@ -154,18 +145,18 @@ function render(){
   let h=`<div class="week"><button onclick="off--;render()" aria-label="الأسبوع السابق">›</button><b>${off===0?'هذا الأسبوع':off===-1?'الأسبوع الماضي':'أسبوع'} · ${fd(ws)} إلى ${fd(we)}</b><button onclick="off=Math.min(0,off+1);render()" aria-label="الأسبوع التالي">‹</button></div>`;
   h+=`<div class="hero"><div class="lab">${left>=0?'المتبقي':'زيادة عن المبلغ'}</div><div class="big ${left<0?'up':''}">${n(Math.abs(left))}<small>${esc(c)}</small></div>
   <div class="meter"><i style="width:${Math.max(0,Math.min(100,pct))}%;background:${cls}"></i><u></u></div>
-  <div class="ticks"><span>صرفت ${n(sp)}</span><span>50%</span><span>من ${n(B)}</span></div>${who}${stH}${exH}
+  <div class="ticks"><span>صرفت ${n(sp)}</span><span>50%</span><span>من ${n(B)}</span></div>${who}${exH}
   <div class="msgs">${L.length?L.map(m=>`<div class="msg ${['bad','warn','warn'][m.l]}">${m.t}</div>`).join(''):`<div class="msg ok">${sp?'لا تنبيهات. أنت ضمن الحدّ.':'لم تسجّل مشتريات هذا الأسبوع بعد.'}</div>`}</div></div>${bkNote}`;
   const qq=Q.trim();
   let list;
-  if(qq)list=S.items.filter(i=>!i.bulk&&(i.text+' '+i.tag).includes(qq));else list=wk;
+  if(qq)list=S.items.filter(i=>(i.text+' '+i.tag).includes(qq));else list=wk;
   list=list.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.u-a.u);
   h+=`<h2>${qq?'نتائج البحث ('+list.length+')':'مشتريات الأسبوع ('+list.length+')'}</h2>`;
   h+=list.length?list.map(i=>{const x=ctx(i);let ul='';
     if(x){ul=`<small>${n(x.u)} لكل ${esc(i.unit)}`;
       if(x.prev){const d=(x.u-x.prev)/x.prev*100;ul+=` · قبلها ${n(x.prev)} <span class="${d>0?'up':'dn'}">${d>0?'↑':'↓'}${Math.abs(Math.round(d))}%</span>`}
       ul+='</small>'}
-    return `<div class="row" onclick="openForm('${i.id}')"><div><b>${esc(i.text)}</b><small>${esc(i.tag||'')} · ${fd(i.date)}${i.by?' · '+esc(i.by):''}${i.qty>0?' · '+n(i.qty)+' '+esc(i.unit||''):''}</small>${ul}</div><div class="pr" dir="ltr">${n(i.price)}</div></div>`}).join(''):`<div class="empty">${qq?'لا نتائج مطابقة.':'اضغط «+ مشترى» لتسجيل أول مشترى.'}</div>`;
+    return `<div class="row" onclick="${i.bulk?'openBulkForm':'openForm'}('${i.id}')"><div><b>${esc(i.text)}</b><small>${esc(i.tag||'')} · ${fd(i.date)}${i.by?' · '+esc(i.by):''}${i.qty>0?' · '+n(i.qty)+' '+esc(i.unit||''):''}</small>${ul}</div><div class="pr" dir="ltr">${n(i.price)}</div></div>`}).join(''):`<div class="empty">${qq?'لا نتائج مطابقة.':'اضغط «+ مشترى» لتسجيل أول مشترى.'}</div>`;
   $('#m').innerHTML=h;
 }
 
@@ -183,7 +174,7 @@ function openForm(id,dv){
   <div><label>التاريخ</label><input class="f" id="fd" type="date" value="${v.date}"></div></div>
   <div class="two"><div><label>الكمية</label><input class="f" id="fq" type="number" inputmode="decimal" value="${v.qty>0?v.qty:''}"></div>
   <div><label>الوحدة</label><select class="f" id="fu">${UN.map(u=>`<option ${u==v.unit?'selected':''}>${u}</option>`).join('')}</select></div></div>
-  <label>تكفي كم؟ (اختياري، أكثر من أسبوع ينقله إلى «استراتيجي»)</label><div class="two"><input class="f" id="fk" type="number" inputmode="decimal"><select class="f" id="fkm"><option>أسبوع</option><option>شهر</option><option>سنة</option></select></div><label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="fr" ${v.price<0?'checked':''}> مرتجع (يُنقص من الصرف)</label><label>التصنيف</label><select class="f" id="fc">${cats.map(c=>`<option ${c==v.tag?'selected':''}>${esc(c)}</option>`).join('')}</select>
+  <label>تكفي كم؟ (اختياري، أكثر من أسبوع ينقله إلى «استراتيجي»)</label><div class="two"><input class="f" id="fk" type="number" inputmode="decimal"><select class="f" id="fkm"><option>أسبوع</option><option>شهر</option><option>سنة</option></select></div>${S.admin&&!it?`<select class="f" id="fsrc" style="margin-top:8px"><option value="w">إن كانت استراتيجية: دُفعت من فلوس الأسبوع</option><option value="p">إن كانت استراتيجية: دُفعت من جيبي (مشترياتي)</option></select>`:''}<label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="fr" ${v.price<0?'checked':''}> مرتجع (يُنقص من الصرف)</label><label>التصنيف</label><select class="f" id="fc">${cats.map(c=>`<option ${c==v.tag?'selected':''}>${esc(c)}</option>`).join('')}</select>
   <div class="acts"><button class="btn" onclick="saveItem('${id||''}')">حفظ</button><button class="btn sec" onclick="closeS()">إلغاء</button>${it&&S.admin?`<button class="btn sec" onclick="moveMine('${id}')">نقل إلى مشترياتي</button><button class="btn del" onclick="delItem('${id}')">حذف</button>`:''}</div>`);
 }
 function saveItem(id){
@@ -194,11 +185,12 @@ function saveItem(id){
   if(isB&&price<0)return toast('المرتجع لا يدخل في الاستراتيجي');
   if(!date)return toast('اختر التاريخ');
   const e={text,price,qty:qty>0?qty:0,unit:qty>0?$('#fu').value:'',tag:$('#fc')?$('#fc').value:'استراتيجي',date,u:Date.now()};if(isB){e.bulk=true;e.cd=cdv}
-  if(id){const o=S.items.find(x=>x.id==id);
+  const toM=(!!$('#fmn')&&$('#fmn').value=='1')||(isB&&!!$('#fsrc')&&$('#fsrc').value=='p'),LL=toM?M.items:S.items;
+  if(id){const o=LL.find(x=>x.id==id);
     if(o.price!=e.price||o.qty!=e.qty||o.date!=e.date)(o.hist=o.hist||[]).push({d:o.date,p:o.price,q:o.qty,un:o.unit});
     Object.assign(o,e)}
-  else S.items.push(Object.assign({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),hist:[],by:($('#fdv')&&$('#fdv').value=='1')?'توصيل':S.me},e));
-  save();closeS();render();toast(toN?'حُفظ في «استراتيجي»':'تم الحفظ');
+  else LL.push(Object.assign({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),hist:[],by:($('#fdv')&&$('#fdv').value=='1')?'توصيل':S.me},e));
+  save();if(toM)msave();closeS();render();toast(toM&&isB?'حُفظ في مشترياتي (استراتيجي)':toN?'حُفظ في «استراتيجي»':'تم الحفظ');
 }
 function delItem(id){if(!S.admin||!ok('حذف هذا المشترى؟','نعم، احذف',()=>delItem(id)))return;const it=S.items.find(x=>x.id==id);S.dels[id]={t:Date.now(),item:it};S.items=S.items.filter(x=>x.id!=id);save();closeS();render();toast('تم الحذف')}
 
@@ -230,7 +222,7 @@ function openTools(){
 }
 function openBulk(){closeS();V='bulk';render();scrollTo(0,0)}
 function renderBulk(){
-  const bi=S.items.filter(i=>i.bulk),g={},td=new Date(iso(new Date())+'T00:00'),c=esc(S.cur);
+  const bi=S.items.filter(i=>i.bulk).concat(S.admin?M.items.filter(i=>i.bulk).map(i=>Object.assign({},i,{pk:1})):[]),g={},td=new Date(iso(new Date())+'T00:00'),c=esc(S.cur);
   bi.forEach(i=>{const k=norm(i.text)+'|'+i.unit;(g[k]=g[k]||[]).push(i)});
   let mo=0;const al=[];
   const cards=Object.values(g).map(a=>{
@@ -242,23 +234,23 @@ function renderBulk(){
     if(span>0){const nd=addD(parse(l.date),span),dl=Math.round((nd-td)/864e5);
       nx=`<div>الشراء الجاي المتوقع: ${fd(iso(nd))} (${dl>=0?'بعد '+dl+' يومًا':'تأخر '+(-dl)+' يومًا'})</div><div>التكلفة موزّعة: ≈ ${n(l.price/span*7)} ${c} للأسبوع، و≈ ${n(l.price/span*30)} للشهر</div>`;
       if(dl<=14)al.push(`${esc(l.text)}: ${dl>=0?'الشراء الجاي بعد '+dl+' يومًا':'تأخر شراؤه '+(-dl)+' يومًا'}`);
-      mo+=l.price/span*30;nx+=`<div class="lab">${span<=90?'تدخل حصة '+n(l.price/span*7)+' أسبوعيًا في مبلغ الأسبوع':'حصة طويلة (أكثر من 3 أشهر): تظهر في سطر منفصل ولا تنقص مبلغ الأسبوع'}</div>`}else nx='<div class="up">أضف مدة «تكفي كم؟» ليدخل في الحساب</div>'
+      mo+=l.price/span*30;nx+=`<div class="lab">ادّخر نحو ${n(l.price/span*7)} ${c} أسبوعيًا للمرة القادمة · الدفع الأخير من ${l.pk?'جيبك':'فلوس الأسبوع'}</div>`}else nx='<div class="up">أضف مدة «تكفي كم؟» لنعرف كم تدّخر</div>'
     let pc='';if(ul&&up){const d=(ul-up)/up*100;pc=` · قبلها ${n(up)} <span class="${d>0?'up':'dn'}">${d>0?'↑':'↓'}${Math.abs(Math.round(d))}%</span>`}
     return `<div class="card"><b>${esc(l.text)}</b><div class="lab">آخر شراء ${fd(l.date)}: ${n(l.price)} ${c}${l.qty>0?' · '+n(l.qty)+' '+esc(l.unit):''}</div>${ul?`<div>${n(ul)} لكل ${esc(l.unit)}${pc}</div>`:''}${dur>0?`<div>دامت المرة السابقة ${dur} يومًا</div>`:''}${nx}</div>`}).join('');
-  const rows=bi.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.u-a.u).map(i=>`<div class="row" onclick="openBulkForm('${i.id}')"><div><b>${esc(i.text)}</b><small>${fd(i.date)}${i.by?' · '+esc(i.by):''}${i.qty>0?' · '+n(i.qty)+' '+esc(i.unit):''}</small></div><div class="pr" dir="ltr">${n(i.price)}</div></div>`).join('');
+  const rows=bi.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.u-a.u).map(i=>`<div class="row" onclick="openBulkForm('${i.id}'${i.pk?',1':''})"><div><b>${esc(i.text)}</b><small>${fd(i.date)}${i.by?' · '+esc(i.by):''}${i.pk?' · من جيبي':''}${i.qty>0?' · '+n(i.qty)+' '+esc(i.unit):''}</small></div><div class="pr" dir="ltr">${n(i.price)}</div></div>`).join('');
   $('#m').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0 4px"><b>المواد الاستراتيجية</b></div>
-  <div class="lab">تتخطى الأسبوع: القصير منها (3 أشهر فأقل) تدخل حصته في مبلغ الأسبوع، والطويل تظهر حصته في سطر منفصل.</div>
+  <div class="lab">تُحسب كاملة في أسبوع الدفع، ويتتبّعها التطبيق لتعرف مدتها وكم تدّخر للمرة القادمة.</div>
   ${al.length?`<div class="msgs" style="margin:10px 0">${al.map(t=>`<div class="msg warn">${t}</div>`).join('')}</div>`:''}
   ${mo?`<div class="note">تكلفة المواد الاستراتيجية موزّعة ≈ ${n(mo)} ${c} شهريًا (للمعلومة فقط)</div>`:''}
   <h2>الأصناف</h2>${cards||'<div class="empty">لا توجد مواد استراتيجية بعد. اضغط «+ استراتيجي».</div>'}
   ${bi.length?`<h2>السجل (${bi.length})</h2>`+rows:''}`;
 }
-function openBulkForm(id){
-  const it=id?S.items.find(x=>x.id==id):null;
+function openBulkForm(id,mn){
+  const it=id?(mn?M.items:S.items).find(x=>x.id==id):null;
   const names=[...new Set(S.items.filter(i=>i.bulk).map(i=>norm(i.text)))];
   const v=it||{text:'',price:'',qty:'',unit:'كجم',date:iso(new Date())};
   const cd=(it&&it.cd)||0,cu=cd&&cd%365==0?'سنة':cd&&cd%30==0?'شهر':'أسبوع',ck=cd?cd/({'سنة':365,'شهر':30,'أسبوع':7}[cu]):'';
-  openS(`<h2 style="margin-top:0">${it?'تعديل مشترى استراتيجي':'مشترى استراتيجي جديد'}</h2><input type="hidden" id="fbk" value="1">
+  openS(`<h2 style="margin-top:0">${it?'تعديل مشترى استراتيجي':'مشترى استراتيجي جديد'}</h2><input type="hidden" id="fbk" value="1"><input type="hidden" id="fmn" value="${mn?1:0}">${S.admin&&!it?`<label>دُفع من</label><select class="f" id="fsrc"><option value="w">فلوس الأسبوع</option><option value="p">جيبي (مشترياتي)</option></select>`:''}
   <label>الاسم</label><input class="f" id="ft" list="nl" value="${esc(v.text)}" autocomplete="off"><datalist id="nl">${names.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
   <div class="two"><div><label>المبلغ المدفوع (${esc(S.cur)})</label><input class="f" id="fp" type="number" inputmode="decimal" value="${v.price}"></div>
   <div><label>التاريخ</label><input class="f" id="fd" type="date" value="${v.date}"></div></div>
@@ -266,7 +258,7 @@ function openBulkForm(id){
   <div><label>الوحدة</label><select class="f" id="fu">${UN.map(u=>`<option ${u==v.unit?'selected':''}>${u}</option>`).join('')}</select></div></div>
   <label>تكفي كم؟ (اختياري)</label>
   <div class="two"><input class="f" id="fk" type="number" inputmode="decimal" value="${ck}"><select class="f" id="fkm">${['أسبوع','شهر','سنة'].map(u=>`<option ${u==cu?'selected':''}>${u}</option>`).join('')}</select></div>
-  <div class="acts"><button class="btn" onclick="saveItem('${id||''}')">حفظ</button><button class="btn sec" onclick="closeS()">إلغاء</button>${it&&S.admin?`<button class="btn del" onclick="delItem('${id}')">حذف</button>`:''}</div>`);
+  <div class="acts"><button class="btn" onclick="saveItem('${id||''}')">حفظ</button><button class="btn sec" onclick="closeS()">إلغاء</button>${it&&S.admin?`<button class="btn del" onclick="${mn?'delMine':'delItem'}('${id}')">حذف</button>`:''}</div>`);
 }
 function openExtra(ws){if(!S.admin)return;openS(`<h2 style="margin-top:0">مبلغ إضافي لهذا الأسبوع</h2><label>المبلغ (${esc(S.cur)})</label><input class="f" id="ea" type="number" inputmode="decimal"><label>السبب (اختياري)</label><input class="f" id="ew" placeholder="مثل: ضيوف"><div class="acts"><button class="btn" onclick="saveExtra('${ws}')">إضافة</button><button class="btn sec" onclick="closeS()">إلغاء</button></div>`)}
 function saveExtra(ws){const a=parseFloat($('#ea').value);if(!(a>0))return toast('اكتب مبلغًا صحيحًا');S.extras.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),ws,a,why:norm($('#ew').value),by:S.me,u:Date.now()});save();closeS();render();toast('أُضيف المبلغ')}
@@ -284,7 +276,7 @@ function openMine(){if(!S.admin)return;closeS();V='mine';render();scrollTo(0,0)}
 function renderMine(){
   const ws0=iso(wStart(new Date())),ws=iso(addD(parse(ws0),moff*7)),we=iso(addD(parse(ws),6)),c=esc(S.cur);
   const wk=M.items.filter(i=>i.date>=ws&&i.date<=we),mine=wk.reduce((a,i)=>a+i.price,0);
-  const main=S.items.filter(i=>!i.bulk&&i.date>=ws&&i.date<=we).reduce((a,i)=>a+i.price,0)+bshares(ws,we).sh;
+  const main=S.items.filter(i=>i.date>=ws&&i.date<=we).reduce((a,i)=>a+i.price,0);
   const bt={};wk.forEach(i=>{const k=i.tag||'أخرى';bt[k]=(bt[k]||0)+i.price});
   const ks=Object.keys(bt).sort((a,b)=>Math.abs(bt[b])-Math.abs(bt[a])),mx=Math.max(1,...ks.map(k=>Math.abs(bt[k])));
   const g={};M.items.forEach(i=>{if(i.qty>0&&i.price>0){const k=norm(i.text)+'|'+i.unit;(g[k]=g[k]||[]).push(i)}});
@@ -292,12 +284,12 @@ function renderMine(){
     let t=`<div class="card"><b>${esc(l.text)}</b><div>${n(x.u)} لكل ${esc(l.unit)}`;
     if(x.prev){const d=(x.u-x.prev)/x.prev*100;t+=` · قبلها ${n(x.prev)} <span class="${d>0?'up':'dn'}">${d>0?'↑':'↓'}${Math.abs(Math.round(d))}%</span>`}
     if(x.avg)t+=` · متوسطك ${n(x.avg)}`;return t+'</div></div>'}).join('');
-  const rows=wk.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.u-a.u).map(i=>`<div class="row" onclick="openMineForm('${i.id}')"><div><b>${esc(i.text)}</b><small>${esc(i.tag||'')} · ${fd(i.date)}${i.qty>0?' · '+n(i.qty)+' '+esc(i.unit||''):''}</small></div><div class="pr" dir="ltr">${n(i.price)}</div></div>`).join('');
+  const rows=wk.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.u-a.u).map(i=>`<div class="row" onclick="${i.bulk?`openBulkForm('${i.id}',1)`:`openMineForm('${i.id}')`}"><div><b>${esc(i.text)}</b><small>${esc(i.tag||'')} · ${fd(i.date)}${i.qty>0?' · '+n(i.qty)+' '+esc(i.unit||''):''}</small></div><div class="pr" dir="ltr">${n(i.price)}</div></div>`).join('');
   const ref=M.bk||(M.items.length?Math.min(...M.items.map(i=>i.u)):0),days=ref?Math.floor((Date.now()-ref)/864e5):0;
   const note=M.items.length&&days>=7?`<div class="note">${M.bk?`آخر نسخة خاصة قبل ${days} يومًا.`:'لم تحفظ نسخة خاصة بعد.'}<button class="btn sec" onclick="openMineBk()">احفظ نسخة</button></div>`:'';
   $('#m').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0 4px"><b>مشترياتي (لا يراها غيرك)</b></div>
   <div class="note" style="margin:0 0 8px">أنت الآن في القسم الخاص: لا يُحسب من مبلغ الأسبوع ولا يراه غيرك.</div>
-  <div class="week"><button onclick="moff--;render()" aria-label="الأسبوع السابق">›</button><b>${moff===0?'هذا الأسبوع':moff===-1?'الأسبوع الماضي':'أسبوع'} · ${fd(ws)} إلى ${fd(we)}</b><button onclick="moff=Math.min(0,moff+1);render()" aria-label="الأسبوع التالي">‹</button></div>
+  ${balCard()}<div class="week"><button onclick="moff--;render()" aria-label="الأسبوع السابق">›</button><b>${moff===0?'هذا الأسبوع':moff===-1?'الأسبوع الماضي':'أسبوع'} · ${fd(ws)} إلى ${fd(we)}</b><button onclick="moff=Math.min(0,moff+1);render()" aria-label="الأسبوع التالي">‹</button></div>
   <div class="hero"><div class="lab">مشترياتي في هذا الأسبوع</div><div class="big ${mine<0?'up':''}">${n(mine)}<small>${c}</small></div>
   <div class="lab" style="margin-top:8px">مصروفات الأسبوع ${n(main)} + مشترياتي ${n(mine)} = ${n(main+mine)}</div></div>${note}
   <h2>حسب التصنيف</h2>${ks.length?ks.map(k=>`<div style="margin:8px 0"><div style="display:flex;justify-content:space-between"><span>${esc(k)}</span><span dir="ltr">${n(bt[k])}</span></div><div class="meter" style="height:8px;margin:4px 0"><i style="width:${Math.abs(bt[k])/mx*100}%;background:${bt[k]<0?'var(--ok)':'var(--acc)'}"></i></div></div>`).join(''):'<div class="empty">لا مشتريات في هذا الأسبوع.</div>'}
@@ -344,7 +336,7 @@ function openMineBk(){
   <div class="acts"><button class="btn sec" onclick="mMerge($('#mt').value)">دمج النص</button><label class="btn sec" style="margin:0;color:var(--ink);font-size:16px">دمج من ملف<input type="file" accept=".json,application/json" hidden onchange="mMergeFile(this.files[0])"></label></div>
   <div class="acts"><button class="btn sec" onclick="closeS()">إغلاق</button></div>`);
 }
-function mPayload(){return JSON.stringify({app:MK,exported:Date.now(),items:M.items})}
+function mPayload(){return JSON.stringify({app:MK,exported:Date.now(),bal:M.bal,items:M.items})}
 function mStamp(){M.bk=Date.now();msave();render()}
 function mCopy(){const t=mPayload(),done=()=>{mStamp();openMineBk();toast('تم النسخ')};
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(done,()=>fb(t,done));else fb(t,done)}
@@ -356,8 +348,36 @@ function mMerge(t){
   let a=0,up=0;
   o.items.forEach(x=>{if(!x||!x.id||!x.text||!x.date)return;const m=M.items.find(i=>i.id==x.id);
     if(!m){M.items.push(x);a++}else if((x.u||0)>(m.u||0)){Object.assign(m,x);up++}});
+  if(o.bal&&!M.bal)M.bal=o.bal;
   msave();closeS();render();toast(`أُضيف ${a}، حُدّث ${up}`);
 }
+function balInfo(){
+  const b=M.bal;if(!b||!(b.amt>=0))return null;
+  const td=new Date(iso(new Date())+'T00:00'),st=parse(b.date),sp=S.items.concat(M.items).filter(i=>i.date>=b.date).reduce((a,i)=>a+i.price,0);
+  const cand=(y,m)=>new Date(y,m,Math.min(b.day,new Date(y,m+1,0).getDate()));
+  let k=0,nx=null;
+  for(let y=st.getFullYear(),m=st.getMonth();;){const c=cand(y,m);
+    if(c>st&&c<=td)k++;
+    if(c>td){nx=c;break}
+    m++;if(m>11){m=0;y++}}
+  const add=k*(b.sal||0);
+  return{sp,add,rem:b.amt+add-sp,days:Math.round((nx-td)/864e5)}}
+function balCard(){
+  const x=balInfo(),c=esc(S.cur);
+  if(!x)return `<div class="note" style="margin:0 0 12px">اكتب رصيدك والراتب ليحسب التطبيق المتبقي. <button class="btn sec" onclick="openBal()">رصيدي</button></div>`;
+  return `<div class="hero" style="margin-bottom:12px"><div class="lab">المتبقي من رصيدي</div><div class="big ${x.rem<0?'up':''}">${n(x.rem)}<small>${c}</small></div>
+  <div class="lab" style="margin-top:8px">رصيد ${n(M.bal.amt)} + رواتب ${n(x.add)} − مصروف ${n(x.sp)}</div>
+  <div class="lab" style="margin-top:4px">باقٍ على الراتب ${x.days} ${x.days==1?'يوم':'يومًا'}${x.rem>0?`، ونحو ${n(x.rem/x.days)} لليوم`:''}</div>
+  <button class="btn sec" style="margin-top:10px" onclick="openBal()">تعديل الرصيد والراتب</button></div>`}
+function openBal(){if(!S.admin)return;const b=M.bal||{amt:'',date:iso(new Date()),sal:'',day:24};
+  openS(`<h2 style="margin-top:0">رصيدي والراتب</h2><div class="lab">لك وحدك، ولا يظهر لغيرك.</div>
+  <label>رصيدي الآن (${esc(S.cur)})</label><input class="f" id="ba" type="number" inputmode="decimal" value="${b.amt}">
+  <label>تاريخ كتابة الرصيد (يُحسب المصروف من هذا اليوم)</label><input class="f" id="bd" type="date" value="${b.date}">
+  <div class="two"><div><label>الراتب</label><input class="f" id="bs" type="number" inputmode="decimal" value="${b.sal}"></div><div><label>يوم الصرف من الشهر</label><input class="f" id="bn" type="number" inputmode="numeric" value="${b.day}"></div></div>
+  <div class="acts"><button class="btn" onclick="saveBal()">حفظ</button><button class="btn sec" onclick="closeS()">إلغاء</button></div>`)}
+function saveBal(){const amt=parseFloat($('#ba').value),date=$('#bd').value,sal=parseFloat($('#bs').value)||0,day=parseInt($('#bn').value);
+  if(!(amt>=0))return toast('اكتب رصيدك');if(!date)return toast('اختر التاريخ');if(!(day>=1&&day<=31))return toast('يوم الراتب بين 1 و31');
+  M.bal={amt,date,sal,day};msave();closeS();render();toast('تم الحفظ')}
 function askName(){openS(`<h2 style="margin-top:0">ما اسمك؟</h2><div class="lab">يُكتب هذا الاسم مع كل مشترى تسجّله من هذا الهاتف.</div><input class="f" id="tn" placeholder="مثل: أحمد" style="margin-top:10px"><div class="acts"><button class="btn" onclick="setMe($('#tn').value)">متابعة</button></div>`)}
 function setMe(v){v=norm(v||'');if(!v)return toast('اكتب الاسم');S.me=v;save();closeS();render();toast('تم حفظ الاسم')}
 function setBase(){const v=parseFloat($('#tb').value);if(!(v>=0))return toast('اكتب مبلغًا صحيحًا');S.base=v;S.baseU=Date.now();save();render();toast('سيسري المبلغ الجديد من الأسبوع القادم')}
