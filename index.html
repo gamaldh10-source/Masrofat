@@ -258,20 +258,40 @@ function openBulkForm(id,mn){
   <div><label>الوحدة</label><select class="f" id="fu">${UN.map(u=>`<option ${u==v.unit?'selected':''}>${u}</option>`).join('')}</select></div></div>
   <label>تكفي كم؟ (اختياري)</label>
   <div class="two"><input class="f" id="fk" type="number" inputmode="decimal" value="${ck}"><select class="f" id="fkm">${['أسبوع','شهر','سنة'].map(u=>`<option ${u==cu?'selected':''}>${u}</option>`).join('')}</select></div>
-  <div class="acts"><button class="btn" onclick="saveItem('${id||''}')">حفظ</button><button class="btn sec" onclick="closeS()">إلغاء</button>${it&&S.admin?`<button class="btn del" onclick="${mn?'delMine':'delItem'}('${id}')">حذف</button>`:''}</div>`);
+  <div class="acts"><button class="btn" onclick="saveItem('${id||''}')">حفظ</button><button class="btn sec" onclick="closeS()">إلغاء</button>${it&&S.admin?`<button class="btn sec" onclick="${mn?'moveWeek':'moveMine'}('${id}')">${mn?'نقل إلى فلوس الأسبوع':'نقل إلى مشترياتي'}</button><button class="btn del" onclick="${mn?'delMine':'delItem'}('${id}')">حذف</button>`:''}</div>`);
 }
 function openExtra(ws){if(!S.admin)return;openS(`<h2 style="margin-top:0">مبلغ إضافي لهذا الأسبوع</h2><label>المبلغ (${esc(S.cur)})</label><input class="f" id="ea" type="number" inputmode="decimal"><label>السبب (اختياري)</label><input class="f" id="ew" placeholder="مثل: ضيوف"><div class="acts"><button class="btn" onclick="saveExtra('${ws}')">إضافة</button><button class="btn sec" onclick="closeS()">إلغاء</button></div>`)}
 function saveExtra(ws){const a=parseFloat($('#ea').value);if(!(a>0))return toast('اكتب مبلغًا صحيحًا');S.extras.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),ws,a,why:norm($('#ew').value),by:S.me,u:Date.now()});save();closeS();render();toast('أُضيف المبلغ')}
 function cancelEx(id){if(!S.admin||!ok('إلغاء هذا المبلغ الإضافي؟','نعم، ألغِ',()=>cancelEx(id)))return;const e=S.extras.find(x=>x.id==id);if(e){e.rm=true;e.u=Date.now();save();render()}}
 function addHere(){if(V==='mine'&&S.admin)openMineForm();else if(V==='bulk')openBulkForm();else openForm()}
+const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+function formVals(){
+  const v=parseFloat($('#fp').value)||0,qty=parseFloat($('#fq').value),f=$('#fr');
+  return{text:norm($('#ft').value),price:f&&f.checked?-Math.abs(v):v,qty:qty>0?qty:0,unit:qty>0?$('#fu').value:'',date:$('#fd').value,tag:$('#fc')?$('#fc').value:'',cd:$('#fk')?(parseFloat($('#fk').value)||0)*({'أسبوع':7,'شهر':30,'سنة':365}[$('#fkm').value]):0}}
+function moveCheck(it,v){
+  if(!v.text){toast('اكتب اسم المشترى');return null}
+  if(!v.price){toast('اكتب المبلغ المدفوع (لا يكون صفرًا)');return null}
+  if(!v.date){toast('اختر التاريخ');return null}
+  const bk=!!it.bulk||v.cd>7;
+  if(bk&&v.price<0){toast('المرتجع لا يدخل في الاستراتيجي');return null}
+  return bk}
+function moveCopy(it,v,bk){
+  const c=Object.assign({},it,{text:v.text,price:v.price,qty:v.qty,unit:v.unit,date:v.date});
+  if(v.tag)c.tag=v.tag;if(bk){c.bulk=true;c.cd=v.cd}
+  c.id=nid();c.u=Date.now();c.hist=c.hist||[];return c}
 function moveMine(id){
-  if(!S.admin)return;const it=S.items.find(x=>x.id==id);if(!it||it.bulk)return;
-  if(!ok('نقل هذا المشترى إلى مشترياتي الخاصة؟ سيُحذف من القائمة العامة.','نعم، انقل',()=>moveMine(id)))return;
-  const c=Object.assign({},it);delete c.by;c.id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);c.u=Date.now();c.hist=c.hist||[];
-  M.items.push(c);
-  S.dels[id]={t:Date.now(),item:{id,text:'',price:0,date:it.date,moved:1}};
-  S.items=S.items.filter(x=>x.id!=id);save();msave();closeS();render();toast('نُقل إلى مشترياتي');
-}
+  if(!S.admin)return;const it=S.items.find(x=>x.id==id);if(!it)return;
+  const v=formVals(),bk=moveCheck(it,v);if(bk===null)return;
+  ask('نقل هذا المشترى إلى مشترياتي الخاصة؟ سيُحذف من القائمة العامة.','نعم، انقل',()=>{
+    const c=moveCopy(it,v,bk);delete c.by;M.items.push(c);
+    S.dels[id]={t:Date.now(),item:{id,text:'',price:0,date:it.date,moved:1}};
+    S.items=S.items.filter(x=>x.id!=id);save();msave();closeS();render();toast('نُقل إلى مشترياتي')})}
+function moveWeek(id){
+  if(!S.admin)return;const it=M.items.find(x=>x.id==id);if(!it)return;
+  const v=formVals(),bk=moveCheck(it,v);if(bk===null)return;
+  ask('نقل هذا المشترى إلى فلوس الأسبوع؟ سيظهر للهاتفين الآخرين بعد دمجهم نسختك.','نعم، انقل',()=>{
+    const c=moveCopy(it,v,bk);c.by=S.me;S.items.push(c);
+    M.items=M.items.filter(x=>x.id!=id);save();msave();closeS();render();toast('نُقل إلى فلوس الأسبوع')})}
 function openMine(){if(!S.admin)return;closeS();V='mine';render();scrollTo(0,0)}
 function renderMine(){
   const ws0=iso(wStart(new Date())),ws=iso(addD(parse(ws0),moff*7)),we=iso(addD(parse(ws),6)),c=esc(S.cur);
@@ -310,7 +330,7 @@ function openMineForm(id){
   <div><label>الوحدة</label><select class="f" id="fu">${UN.map(u=>`<option ${u==v.unit?'selected':''}>${u}</option>`).join('')}</select></div></div>
   <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="fr" ${v.price<0?'checked':''}> مرتجع (يُنقص من الصرف)</label>
   <label>التصنيف</label><select class="f" id="fc">${cats.map(c=>`<option ${c==v.tag?'selected':''}>${esc(c)}</option>`).join('')}</select>
-  <div class="acts"><button class="btn" onclick="saveMine('${id||''}')">حفظ</button><button class="btn sec" onclick="closeS()">إلغاء</button>${it?`<button class="btn del" onclick="delMine('${id}')">حذف</button>`:''}</div>`);
+  <div class="acts"><button class="btn" onclick="saveMine('${id||''}')">حفظ</button><button class="btn sec" onclick="closeS()">إلغاء</button>${it?`<button class="btn sec" onclick="moveWeek('${id}')">نقل إلى فلوس الأسبوع</button><button class="btn del" onclick="delMine('${id}')">حذف</button>`:''}</div>`);
 }
 function saveMine(id){
   const text=norm($('#ft').value),qty=parseFloat($('#fq').value),date=$('#fd').value;
